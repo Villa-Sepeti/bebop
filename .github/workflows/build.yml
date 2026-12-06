@@ -2,6 +2,9 @@ name: Build Images and Push to Registry
 on:
   workflow_dispatch:
 
+env:
+  IMAGE: ghcr.io/villa-sepeti/bebop-server
+
 jobs:
   build_and_push:
     runs-on: ubuntu-latest
@@ -11,7 +14,7 @@ jobs:
     name: Image Build and Push
     steps:
       - name: Git Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Read version from package.json
         id: package_version
@@ -24,13 +27,22 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # A version tag is immutable: what runs in prod must always be
+      # traceable to exactly one build. Bump the version to rebuild.
+      - name: Refuse to overwrite an existing version tag
+        run: |
+          if docker manifest inspect "$IMAGE:${{ steps.package_version.outputs.version }}" >/dev/null 2>&1; then
+            echo "::error::$IMAGE:${{ steps.package_version.outputs.version }} already exists. Bump apps/server version first."
+            exit 1
+          fi
+
       - name: Build and Push to Registry
         id: build_push
         uses: docker/build-push-action@v5
         with:
-          build-args: GITHUB_TOKEN=${{ secrets.GITHUB_TOKEN }}
           context: ./apps/server
           push: true
+          # No :latest on purpose — deployments pin an exact version.
           tags: |
-            ghcr.io/gokceno/bebop-server:latest
-            ghcr.io/gokceno/bebop-server:${{ steps.package_version.outputs.version }}
+            ${{ env.IMAGE }}:${{ steps.package_version.outputs.version }}
+            ${{ env.IMAGE }}:sha-${{ github.sha }}

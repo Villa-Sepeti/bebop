@@ -10,7 +10,7 @@ WORKDIR /app
 COPY . .
 COPY --from=install /app/node_modules .
 
-LABEL org.opencontainers.source=https://github.com/gokceno/bebop/
+LABEL org.opencontainers.image.source=https://github.com/Villa-Sepeti/bebop
 
 EXPOSE 3000
 
