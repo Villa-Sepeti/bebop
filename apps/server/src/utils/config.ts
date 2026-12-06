@@ -32,6 +32,20 @@ const configSchema = z.object({
       ),
     })
   ),
+  // Optional: existing bebop.yml files keep working unchanged.
+  limits: z
+    .object({
+      max_limit: z.number().int().positive().default(100),
+    })
+    .default({ max_limit: 100 }),
+  // Optional: retention cleanup is disabled unless `days` is set.
+  retention: z
+    .object({
+      days: z.number().int().positive().optional(),
+      interval_hours: z.number().positive().default(6),
+      batch_size: z.number().int().positive().default(200),
+    })
+    .default({ interval_hours: 6, batch_size: 200 }),
 });
 
 export type RawConfig = z.infer<typeof configSchema>;

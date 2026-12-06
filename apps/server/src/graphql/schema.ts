@@ -1,5 +1,6 @@
 import { JSONResolver, JSONDefinition } from "graphql-scalars";
 import { DateTime } from "luxon";
+import { GraphQLError } from "graphql";
 import { events, eventsClaims } from "../schema";
 import { db } from "../utils/db";
 import { desc, asc, sql, SQL, count } from "drizzle-orm";
@@ -343,6 +344,20 @@ export const resolvers = {
       context: GraphQLContext
     ) => {
       const { limit = 50, offset = 0, order = "desc", where } = args;
+
+      // A single large query blocks the whole (single-threaded) server, so
+      // reject oversized pages instead of silently trimming them.
+      const maxLimit = context.config?.limits?.maxLimit ?? 100;
+      if (!Number.isInteger(limit) || limit < 1 || limit > maxLimit) {
+        throw new GraphQLError(`limit must be between 1 and ${maxLimit}`, {
+          extensions: { code: "BAD_USER_INPUT" },
+        });
+      }
+      if (!Number.isInteger(offset) || offset < 0) {
+        throw new GraphQLError("offset must be a non-negative integer", {
+          extensions: { code: "BAD_USER_INPUT" },
+        });
+      }
 
       try {
         const orderFunc = order === "asc" ? asc : desc;
