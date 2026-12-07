@@ -1,5 +1,11 @@
 # bebop-server
 
+## 0.6.4
+
+### Patch Changes
+
+- e5f3b98: events: `total` istenmezse COUNT(\*) çalışmaz (null döner); `eventName.in` koşulu parantezlendi — diğer filtrelerle AND'lenince tarih/claim filtresini deliyordu.
+
 ## 0.6.3
 
 ### Patch Changes
