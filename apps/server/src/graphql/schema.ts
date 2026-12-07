@@ -1,6 +1,6 @@
 import { JSONResolver, JSONDefinition } from "graphql-scalars";
 import { DateTime } from "luxon";
-import { GraphQLError } from "graphql";
+import { GraphQLError, type GraphQLResolveInfo } from "graphql";
 import { events, eventsClaims } from "../schema";
 import { db } from "../utils/db";
 import { desc, asc, sql, SQL, count } from "drizzle-orm";
@@ -341,9 +341,20 @@ export const resolvers = {
     events: async (
       _: any,
       args: GraphQLEventQueryArgs,
-      context: GraphQLContext
+      context: GraphQLContext,
+      info?: GraphQLResolveInfo
     ) => {
       const { limit = 50, offset = 0, order = "desc", where } = args;
+      // COUNT(*) scans every matching row; skip it unless `total` is selected.
+      // Fragments or a missing `info` keep the old behaviour (count).
+      const wantsTotal =
+        !info ||
+        info.fieldNodes.some((node) =>
+          (node.selectionSet?.selections ?? []).some(
+            (sel) =>
+              sel.kind !== "Field" || sel.name.value === "total"
+          )
+        );
 
       // A single large query blocks the whole (single-threaded) server, so
       // reject oversized pages instead of silently trimming them.
@@ -379,11 +390,12 @@ export const resolvers = {
             const inConditions = where.eventName.in.map(
               (val) => sql`${events.eventName} = ${val}`
             );
-            conditions.push(
-              inConditions.reduce((acc, condition, index) =>
-                index === 0 ? condition : sql`${acc} OR ${condition}`
-              )
+            // Parenthesised: the OR chain is later joined to other filters
+            // with AND, which binds tighter than OR.
+            const orChain = inConditions.reduce((acc, condition, index) =>
+              index === 0 ? condition : sql`${acc} OR ${condition}`
             );
+            conditions.push(sql`(${orChain})`);
           }
         }
 
@@ -659,12 +671,16 @@ export const resolvers = {
             : undefined;
 
         // Get total count with same where conditions but without limit/offset
-        const totalCountResult = await db
-          ?.select({ count: count() })
-          .from(events)
-          .where(whereClause);
+        const totalCountResult = wantsTotal
+          ? await db
+              ?.select({ count: count() })
+              .from(events)
+              .where(whereClause)
+          : undefined;
 
-        const totalCount = totalCountResult?.[0]?.count || 0;
+        const totalCount = wantsTotal
+          ? totalCountResult?.[0]?.count || 0
+          : null;
 
         // Get paginated results
         const eventResults =
